@@ -50,14 +50,22 @@
   </head>
   <body role="main">
     <h1>Oscilloscope Music Viewer</h1>
-    <label>Audio: <input id="file" type="file"></label>
     <div>
+      <label>Audio: <input id="file" type="file"></label>
       <button>Stop</button>
-      <label>FPS: <input id="fps" type="number" value="30" min="1"></label>
-      <label>Color: <input id="color" value="#22dd22" type="color"></label>
-      <label>Connected: <input id="con" type="checkbox"></label>
-      <label>Size: <input id="size" type="number" value="3" min="1"></label>
     </div>
+    <details>
+      <summary>Extra options</summary>
+      <label>Size: <input id="size" type="number" value="2" min="1"></label>
+      <label>Color: <input id="color" value="#22dd22" type="color"></label>
+      <br>
+      <label>Connected: <input id="con" type="checkbox"></label>
+      <label>Shadow: <input id="shadow" type="checkbox" checked></label>
+      <label>Clear instead of fade: <input id="clear" type="checkbox"></label>
+      <br>
+      <label>Flip X: <input id="flipx" type="checkbox"></label>
+      <label>Flip Y: <input id="flipy" type="checkbox"></label>
+    </details>
     <label>Time: <input id="range" type="range" min="0" value="0" disabled></label>
     <canvas width="400" height="400">
     <script>
@@ -65,82 +73,95 @@
       let range = document.getElementById('range');
       let stopb = document.querySelector('button');
       let canvas = document.querySelector('canvas');
+      let ctx = canvas.getContext('2d');
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      let canvasW = canvas.width/2;
+      let canvasH = canvas.height/2;
+      stopb.onclick = ()=>{};
 
+      let connected = document.getElementById('con');
+      let clear = document.getElementById('clear');
+      let flipx = document.getElementById('flipx');
+      let flipy = document.getElementById('flipy');
       let color = document.getElementById('color');
-      let fel = document.getElementById('fps');
-      let con = document.getElementById('con');
-      let siz = document.getElementById('size');
+      ctx.strokeStyle = color.value;
+      ctx.fillStyle = color.value;
+      ctx.shadowColor = color.value;
+      color.oninput = ()=>{
+        ctx.strokeStyle = color.value;
+        ctx.fillStyle = color.value;
+        ctx.shadowColor = color.value;
+      };
+      let size = document.getElementById('size');
+      ctx.lineWidth = size.value;
+      size.oninput = ()=>{ ctx.lineWidth = size.value };
+      let shadow = document.getElementById('shadow');
+      ctx.shadowBlur = shadow.checked?5:0;
+      shadow.onchange = ()=>{ ctx.shadowBlur = shadow.checked?5:0 };
+
+      let audioContext = new AudioContext();
+      let animframe = null;
 
       async function showSpectro() {
-        const audioContext = new AudioContext();
+        if (animframe) stopb.onclick();
         let audioBuffer = await audioContext.decodeAudioData(await input.files[0].arrayBuffer());
         let source = audioContext.createBufferSource();
         source.buffer = audioBuffer;
         source.connect(audioContext.destination);
+        stopb.onclick = ()=>{
+          source.stop();
+          cancelAnimationFrame(animframe);
+          animframe = null;
+          stopb.onclick = ()=>{};
+        };
 
-        const leftChannel = audioBuffer.getChannelData(0);
-        const rightChannel = audioBuffer.numberOfChannels>1?audioBuffer.getChannelData(1):leftChannel;
+        let leftChannel = audioBuffer.getChannelData(0);
+        let rightChannel = audioBuffer.numberOfChannels>1?audioBuffer.getChannelData(1):leftChannel;
 
         let samples = leftChannel.length;
         let sampleRate = audioBuffer.sampleRate;
         range.max = samples;
 
-        let ctx = canvas.getContext('2d');
-        ctx.lineJoin = 'round';
-        let canvasW = canvas.width/2;
-        let canvasH = canvas.height/2;
-
-        ctx.strokeStyle = color.value;
-        ctx.fillStyle = color.value;
-        color.oninput = ()=>{
-          ctx.strokeStyle = color.value;
-          ctx.fillStyle = color.value;
-        };
-
-        let fps = fel.value;
-        fel.onchange = ()=>{
-          fps = fel.value;
-        };
-
-        let connected = con.checked;
-        con.onchange = ()=>{
-          connected = con.checked;
-        };
-
-        let size = siz.value;
-        ctx.lineWidth = size;
-        siz.oninput = ()=>{
-          size = siz.value;
-          ctx.lineWidth = size;
-        };
-
         let i = 0;
-        let rate = sampleRate/fps;
-        let start = 0;
-        let stop = false;
+        let last = 0;
+        let start;
         function showFrame() {
-          if (stop) return;
-          i = (audioContext.currentTime-start)*sampleRate;
-          range.value = i;
-          if ((i+rate)>samples) return;
-          setTimeout(showFrame, 1000/fps);
-          ctx.clearRect(0,0,canvasW*2,canvasH*2);
-          if (connected) {
+          let current = Math.floor((audioContext.currentTime-start)*sampleRate);
+          let missing = current-last;
+          if (missing>sampleRate) {
+            i += missing-sampleRate;
+            missing = sampleRate;
+          }
+          last = current;
+          range.value = current;
+          if (clear.checked) {
+            ctx.clearRect(0,0,canvasW*2,canvasH*2);
+          } else {
+            ctx.fillStyle = '#0004';
+            ctx.shadowBlur = 0;
+            ctx.fillRect(0,0,canvasW*2,canvasH*2);
+            ctx.fillStyle = color.value;
+            ctx.shadowBlur = shadow.checked?5:0;
+          }
+          let pos = ()=>[(flipx.checked?-1:1)*leftChannel[i]*canvasW+canvasW, (flipy.checked?-1:1)*rightChannel[i]*canvasH+canvasH];
+          if (connected.checked) {
             ctx.beginPath();
-            ctx.moveTo(leftChannel[i]*canvasW+canvasW, rightChannel[i]*canvasH+canvasH);
+            ctx.moveTo(...pos());
+          }
+          for (let j=0; j<missing; j++) {
+            ctx[connected.checked?'lineTo':'fillRect'](...pos(), size.value, size.value);
             i++;
           }
-          for (let j=0; j<rate; j++) {
-            ctx[connected?'lineTo':'fillRect'](leftChannel[i]*canvasW+canvasW, rightChannel[i]*canvasH+canvasH, size, size);
-            i++;
-          }
-          if (connected) ctx.stroke();
+          if (connected.checked) ctx.stroke();
+          animframe = requestAnimationFrame(showFrame);
         }
-        showFrame();
         source.start();
-        stopb.onclick = ()=>{
-          source.stop();
-          stop = true;
+        start = audioContext.currentTime
+        showFrame();
+        source.onended = ()=>{
+          cancelAnimationFrame(animframe);
+          animframe = null;
         };
       }
 
