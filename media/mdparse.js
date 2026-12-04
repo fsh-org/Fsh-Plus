@@ -39,11 +39,11 @@ window.MDParse = (text, custom=(t)=>t)=>{
     .replaceAll(/^-# .+?$/gm, (match)=>`<span style="font-size:80%;color:var(--text-2);">${match.slice(3)}</span>`); // -1st heading
 
   // Reserve
-  text = text.replaceAll(/¬r[0-9]{16}¬r/g, (match)=>{
-    let id = match.split('¬r')[1];
-    if (reserve[id]) return reserve[id];
-    return match;
-  });
+  Object.entries(reserve)
+    .toReversed()
+    .forEach(res=>{
+      text = text.replace(`¬r${res[0]}¬r`, res[1]);
+    });
 
   return text;
 };
