@@ -10,6 +10,7 @@ window.MDParse = (text, custom=(t)=>t)=>{
   // Basic escaping
   text = text
     .replaceAll('&', '&amp;')
+    .replaceAll(/\\([^&\s])/gu, (_, char)=>`&#${char.codePointAt(0)};`)
     .replaceAll('<', '&lt;')
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&apos;');
