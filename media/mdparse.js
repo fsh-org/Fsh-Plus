@@ -17,7 +17,7 @@ window.MDParse = (text, custom=(t)=>t)=>{
   text = text
     .replaceAll(/```([^¬]|¬)*?```/g, (match)=>reservemd(`<code class="block">${match.slice(3,-3)}</code>`))
     .replaceAll(/\`.+?\`/g, (match)=>`<code>${reservemd(match.slice(1,-1))}</code>`) // Inline code
-    .replaceAll(/\[(.+?)\]\((https?:\/\/(www\.)?[-a-zA-Z0-9@:%._\+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b(?:[-a-zA-Z0-9()@:%_\+.~#?&//=]|&amp;)*)\)/g, (_,g1,g2)=>reservemd(`<a href="${g2.replaceAll('&amp;','&')}" target="_blank">${g1}</a>`))
+    .replaceAll(/\[(.+?)\]\((https?:\/\/(www\.)?[-a-zA-Z0-9@:%._\+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b(?:[-a-zA-Z0-9()@:%_\+.~#?&//=]|&amp;)*)\)/g, (_,g1,g2)=>reservemd(`<a href="${g2.replaceAll('&amp;','&')}" target="_blank">${window.MDParse(g1.replaceAll('&amp;','&').replaceAll('&lt;','<').replaceAll('&quot;','"').replaceAll('&apos;',"'"), custom)}</a>`))
     .replaceAll(/https?:\/\/(www\.)?[-a-zA-Z0-9@:%._\+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b(?:[-a-zA-Z0-9()@:%_\+.~#?&//=]|&amp;)*/g, (match)=>reservemd(`<a href="${match.replaceAll('&amp;','&')}" target="_blank">${match}</a>`));
   // Custom
   text = custom(text, reservemd);
